@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+
+{% block title %}Fees &amp; Deposit | ApnaHostel{% endblock %}
+
+{% block content %}
+<div class="container py-3 py-md-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h1 class="h4 mb-1">Fees &amp; Deposit</h1>
+      {% if not missing_profile %}
+        <p class="text-muted small mb-0">
+          Hostel ID: <strong>{{ profile.hostel_id }}</strong>
+        </p>
+      {% endif %}
+    </div>
+    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary btn-sm">
+      Back to Dashboard
+    </a>
+  </div>
+
+  {% if missing_profile %}
+    <div class="alert alert-warning" role="alert">
+      No student profile is linked to this account yet. Add a
+      <strong>Student profile</strong> in Django Admin or ask the warden to link your account.
+    </div>
+  {% else %}
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-4">
+      <div class="col-12 col-md-4">
+        <div class="card shadow-sm h-100 border-0 bg-body-tertiary">
+          <div class="card-body">
+            <div class="text-muted small">Deposit Balance</div>
+            <div class="fs-4 fw-bold text-primary">
+              ₹{{ profile.deposit_balance|floatformat:2 }}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-md-4">
+        <div class="card shadow-sm h-100 border-0 bg-body-tertiary">
+          <div class="card-body">
+            <div class="text-muted small">Total Fees Paid</div>
+            <div class="fs-4 fw-bold text-success">
+              ₹{{ total_paid|floatformat:2 }}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-md-4">
+        <div class="card shadow-sm h-100 border-0 bg-body-tertiary">
+          <div class="card-body">
+            <div class="text-muted small">Pending Balance</div>
+            <div class="fs-4 fw-bold text-danger">
+              ₹{{ total_remaining|floatformat:2 }}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fee Records -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header fw-semibold">Fee Records</div>
+      <div class="card-body p-0">
+        {% if fee_records %}
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Fee Type</th>
+                  <th>Term</th>
+                  <th>Due Date</th>
+                  <th class="text-end">Amount Due</th>
+                  <th class="text-end">Paid</th>
+                  <th class="text-end">Remaining</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for record in fee_records %}
+                  <tr>
+                    <td>{{ record.get_fee_type_display }}</td>
+                    <td>{{ record.term }}</td>
+                    <td>{{ record.due_date|date:"d M Y" }}</td>
+                    <td class="text-end">₹{{ record.amount_due|floatformat:2 }}</td>
+                    <td class="text-end">₹{{ record.amount_paid|floatformat:2 }}</td>
+                    <td class="text-end">₹{{ record.balance_remaining|floatformat:2 }}</td>
+                    <td>
+                      {% if record.status == "PAID" %}
+                        <span class="badge bg-success">{{ record.get_status_display }}</span>
+                      {% elif record.status == "PARTIAL" %}
+                        <span class="badge bg-warning text-dark">{{ record.get_status_display }}</span>
+                      {% elif record.status == "OVERDUE" %}
+                        <span class="badge bg-danger">{{ record.get_status_display }}</span>
+                      {% else %}
+                        <span class="badge bg-secondary">{{ record.get_status_display }}</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="text-muted p-3 mb-0">No fee records found yet.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Deposit Transaction Ledger -->
+    <div class="card shadow-sm">
+      <div class="card-header fw-semibold">Deposit Transaction History</div>
+      <div class="card-body p-0">
+        {% if transactions %}
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Category</th>
+                  <th>Description</th>
+                  <th class="text-end">Amount</th>
+                  <th class="text-end">Balance After</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for txn in transactions %}
+                  <tr>
+                    <td class="text-nowrap">{{ txn.created_at|date:"d M Y, h:i A" }}</td>
+                    <td>
+                      {% if txn.txn_type == "CREDIT" %}
+                        <span class="badge bg-success-subtle text-success">Credit</span>
+                      {% else %}
+                        <span class="badge bg-danger-subtle text-danger">Debit</span>
+                      {% endif %}
+                    </td>
+                    <td>{{ txn.get_category_display }}</td>
+                    <td>
+                      {{ txn.description }}
+                      {% if txn.reference_id %}
+                        <div class="small text-muted">Ref: {{ txn.reference_id }}</div>
+                      {% endif %}
+                    </td>
+                    <td class="text-end fw-semibold {% if txn.txn_type == 'CREDIT' %}text-success{% else %}text-danger{% endif %}">
+                      {% if txn.txn_type == "CREDIT" %}+{% else %}-{% endif %}₹{{ txn.amount|floatformat:2 }}
+                    </td>
+                    <td class="text-end">₹{{ txn.balance_after|floatformat:2 }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="text-muted p-3 mb-0">No deposit transactions recorded yet.</p>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
