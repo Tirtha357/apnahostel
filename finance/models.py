@@ -98,7 +98,6 @@ class FeeRecord(models.Model):
     def __str__(self):
         return f"{self.student} - {self.get_fee_type_display()} ({self.term})"
 
-
 class DepositTransaction(models.Model):
     class TxnType(models.TextChoices):
         CREDIT = "CREDIT", "Credit (Added)"
@@ -127,7 +126,12 @@ class DepositTransaction(models.Model):
     )
     balance_after = models.DecimalField(max_digits=10, decimal_places=2)
     description = models.CharField(max_length=255)
-    reference_id = models.CharField(max_length=80, blank=True)  # e.g., "ORDER-12"
+    reference_id = models.CharField(
+        max_length=80,
+        blank=True,
+        null=True,
+        default=None,
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -139,6 +143,17 @@ class DepositTransaction(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["txn_type", "reference_id"],
+                name="unique_txn_type_reference_id",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.reference_id is not None:
+            self.reference_id = self.reference_id.strip() or None
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.student} | {self.txn_type} ₹{self.amount} ({self.get_category_display()})"
