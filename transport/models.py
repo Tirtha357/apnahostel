@@ -200,12 +200,12 @@ class TravelRegistration(models.Model):
                 raise ValidationError(f"Pass is already '{locked.status}'.")
 
             if locked.status == self.Status.APPROVED:
-                refund_ref = f"{locked._get_reference_id()}-REFUND"
+                ref_id = locked._get_reference_id()
                 credit_deposit(
                     locked.student,
                     locked.pass_amount,
                     category=DepositTransaction.Category.REFUND,
-                    reference_id=refund_ref,
+                    reference_id=ref_id,
                 )
 
             locked.status = target_status

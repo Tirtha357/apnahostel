@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .models import PollOption, TransportPoll, TransportPollVote, TravelRegistration
-
+from finance.services import DuplicateTransactionError, InsufficientDepositError
 
 @login_required
 def transport_dashboard(request):
@@ -101,7 +101,12 @@ def transport_pass_cancel(request, pass_id):
     try:
         reg.cancel_or_expire(expire=False)
         messages.success(request, f"Travel Pass #{reg.pk} has been cancelled.")
-    except (ValidationError, ValueError) as exc:
+    except (
+        ValidationError,
+        ValueError,
+        InsufficientDepositError,
+        DuplicateTransactionError,
+    ) as exc:
         msg = exc.messages[0] if isinstance(exc, ValidationError) else str(exc)
         messages.error(request, msg)
 

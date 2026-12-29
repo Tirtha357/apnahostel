@@ -3,7 +3,7 @@ from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 
 from .models import OrderItem, StoreOrder, StoreProduct, StoreSetting
-
+from finance.services import DuplicateTransactionError, InsufficientDepositError
 
 class OrderItemInline(admin.TabularInline):
     model = OrderItem
@@ -46,7 +46,12 @@ class StoreOrderAdmin(admin.ModelAdmin):
             try:
                 order.cancel()
                 success += 1
-            except (ValidationError, ValueError) as exc:
+            except (
+                ValidationError,
+                ValueError,
+                InsufficientDepositError,
+                DuplicateTransactionError,
+            ) as exc:
                 self.message_user(
                     request,
                     f"Order #{order.pk} ({order.student.username}): {exc}",

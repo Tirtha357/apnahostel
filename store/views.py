@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .models import StoreOrder, StoreProduct, StoreSetting, place_store_order
+from finance.services import DuplicateTransactionError, InsufficientDepositError
 
 CART_SESSION_KEY = "store_cart"
 
@@ -155,7 +156,12 @@ def store_checkout(request):
             request,
             f"Order #{order.pk} placed! ₹{order.total_amount} deducted from your deposit.",
         )
-    except (ValidationError, ValueError) as exc:
+    except (
+        ValidationError,
+        ValueError,
+        InsufficientDepositError,
+        DuplicateTransactionError,
+    ) as exc:
         msg = exc.messages[0] if isinstance(exc, ValidationError) else str(exc)
         messages.error(request, f"Checkout failed: {msg}")
 
@@ -172,7 +178,12 @@ def store_order_cancel(request, order_id):
             request,
             f"Order #{order.pk} cancelled. ₹{order.total_amount} refunded and stock restored.",
         )
-    except (ValidationError, ValueError) as exc:
+    except (
+        ValidationError,
+        ValueError,
+        InsufficientDepositError,
+        DuplicateTransactionError,
+    ) as exc:
         msg = exc.messages[0] if isinstance(exc, ValidationError) else str(exc)
         messages.error(request, msg)
 

@@ -35,6 +35,14 @@
 
     <!-- Page Content Goes Here -->
     <main class="p-3">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
         {% block content %}{% endblock %}
     </main>
 </div>
@@ -56,11 +64,11 @@
             <div class="col-4 drawer-item"><a href="{% url 'dashboard' %}" class="text-decoration-none text-dark d-block p-2 bg-light rounded-3"><i class="bi bi-house-door fs-4 text-primary d-block"></i><small>Dashboard</small></a></div>
             <div class="col-4 drawer-item"><a href="#" class="text-decoration-none text-dark d-block p-2 bg-light rounded-3"><i class="bi bi-cup-hot fs-4 text-warning d-block"></i><small>Food Pass</small></a></div>
             <div class="col-4 drawer-item"><a href="#" class="text-decoration-none text-dark d-block p-2 bg-light rounded-3"><i class="bi bi-calendar-check fs-4 text-success d-block"></i><small>Leave</small></a></div>
-            <div class="col-4 drawer-item"><a href="#" class="text-decoration-none text-dark d-block p-2 bg-light rounded-3"><i class="bi bi-bus-front fs-4 text-info d-block"></i><small>Transport</small></a></div>
-            <div class="col-4 drawer-item"><a href="#" class="text-decoration-none text-dark d-block p-2 bg-light rounded-3"><i class="bi bi-bag-check fs-4 text-danger d-block"></i><small>Store</small></a></div>
+            <div class="col-4 drawer-item"><a href="{% url 'transport_dashboard' %}" class="text-decoration-none text-dark d-block p-2 bg-light rounded-3"><i class="bi bi-bus-front fs-4 text-info d-block"></i><small>Transport</small></a></div>
+            <div class="col-4 drawer-item"><a href="{% url 'store_catalog' %}" class="text-decoration-none text-dark d-block p-2 bg-light rounded-3"><i class="bi bi-bag-check fs-4 text-danger d-block"></i><small>Store</small></a></div>
+            <div class="col-4 drawer-item"><a href="{% url 'campus_documents' %}" class="text-decoration-none text-dark d-block p-2 bg-light rounded-3"><i class="bi bi-journal-text fs-4 text-primary d-block"></i><small>Campus</small></a></div>
             <div class="col-4 drawer-item"><a href="#" class="text-decoration-none text-dark d-block p-2 bg-light rounded-3"><i class="bi bi-file-earmark-text fs-4 text-secondary d-block"></i><small>Certificates</small></a></div>
             <div class="col-4 drawer-item"><a href="{% url 'finance_overview' %}" class="text-decoration-none text-dark d-block p-2 bg-light rounded-3"><i class="bi bi-wallet2 fs-4 text-success d-block"></i><small>Fees &amp; Deposit</small></a></div>
-
         </div>
     </div>
 </div>

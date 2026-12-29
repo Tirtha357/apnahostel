@@ -39,6 +39,9 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     'accounts',
     "finance",
+    "transport",
+    "store",
+    "campus",
 ]
 
 MIDDLEWARE = [

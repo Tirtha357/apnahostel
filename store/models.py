@@ -110,12 +110,12 @@ class StoreOrder(models.Model):
                 product.stock += item.quantity
                 product.save(update_fields=["stock", "updated_at"])
 
-            refund_ref = f"{locked._get_reference_id()}-REFUND"
+            ref_id = locked._get_reference_id()
             credit_deposit(
                 locked.student,
                 locked.total_amount,
                 category=DepositTransaction.Category.REFUND,
-                reference_id=refund_ref,
+                reference_id=ref_id,
             )
 
             locked.status = self.Status.CANCELLED

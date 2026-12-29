@@ -3,7 +3,7 @@ from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 
 from .models import PollOption, TransportPoll, TransportPollVote, TravelRegistration
-
+from finance.services import DuplicateTransactionError, InsufficientDepositError
 
 class PollOptionInline(admin.TabularInline):
     model = PollOption
@@ -58,7 +58,12 @@ class TravelRegistrationAdmin(admin.ModelAdmin):
             try:
                 reg.approve()
                 success += 1
-            except (ValidationError, ValueError) as exc:
+            except (
+                ValidationError,
+                ValueError,
+                InsufficientDepositError,
+                DuplicateTransactionError,
+            ) as exc:
                 self.message_user(
                     request,
                     f"Pass #{reg.pk} ({reg.student.username}): {exc}",
@@ -78,7 +83,12 @@ class TravelRegistrationAdmin(admin.ModelAdmin):
             try:
                 reg.cancel_or_expire(expire=False)
                 success += 1
-            except (ValidationError, ValueError) as exc:
+            except (
+                ValidationError,
+                ValueError,
+                InsufficientDepositError,
+                DuplicateTransactionError,
+            ) as exc:
                 self.message_user(
                     request,
                     f"Pass #{reg.pk} ({reg.student.username}): {exc}",
@@ -98,7 +108,12 @@ class TravelRegistrationAdmin(admin.ModelAdmin):
             try:
                 reg.cancel_or_expire(expire=True)
                 success += 1
-            except (ValidationError, ValueError) as exc:
+            except (
+                ValidationError,
+                ValueError,
+                InsufficientDepositError,
+                DuplicateTransactionError,
+            ) as exc:
                 self.message_user(
                     request,
                     f"Pass #{reg.pk} ({reg.student.username}): {exc}",
