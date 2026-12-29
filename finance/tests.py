@@ -9,7 +9,12 @@ from django.urls import reverse
 from accounts.models import StudentProfile
 
 from .models import DepositTransaction, FeeRecord
-from .services import InsufficientDepositError, credit_deposit, deduct_deposit
+from .services import (
+    DuplicateTransactionError,
+    InsufficientDepositError,
+    credit_deposit,
+    deduct_deposit,
+)
 
 User = get_user_model()
 
@@ -130,6 +135,76 @@ class DepositServiceTests(FinanceTestMixin, TestCase):
                     category=DepositTransaction.Category.TOPUP,
                     description="Invalid amount test",
                 )
+
+    def test_deduct_deposit_idempotent_on_same_reference_id(self):
+        first = deduct_deposit(
+            student_profile=self.profile,
+            amount=Decimal("200.00"),
+            category=DepositTransaction.Category.TRAVEL_PASS,
+            description="Monthly travel pass",
+            reference_id="PASS-101",
+            created_by=self.user,
+        )
+        second = deduct_deposit(
+            student_profile=self.profile,
+            amount=Decimal("200.00"),
+            category=DepositTransaction.Category.TRAVEL_PASS,
+            description="Monthly travel pass",
+            reference_id="PASS-101",
+            created_by=self.user,
+        )
+        self.profile.refresh_from_db()
+        self.assertEqual(first.pk, second.pk)
+        self.assertEqual(self.profile.deposit_balance, Decimal("800.00"))
+        self.assertEqual(DepositTransaction.objects.count(), 1)
+
+    def test_duplicate_reference_conflict_and_refund_allowed(self):
+        deduct_deposit(
+            student_profile=self.profile,
+            amount=Decimal("200.00"),
+            category=DepositTransaction.Category.TRAVEL_PASS,
+            description="Monthly travel pass",
+            reference_id="PASS-202",
+        )
+        with self.assertRaises(DuplicateTransactionError):
+            deduct_deposit(
+                student_profile=self.profile,
+                amount=Decimal("300.00"),
+                category=DepositTransaction.Category.TRAVEL_PASS,
+                description="Wrong duplicate amount",
+                reference_id="PASS-202",
+            )
+        refund = credit_deposit(
+            student_profile=self.profile,
+            amount=Decimal("200.00"),
+            category=DepositTransaction.Category.REFUND,
+            description="Cancelled travel pass refund",
+            reference_id="PASS-202",
+        )
+        self.profile.refresh_from_db()
+        self.assertEqual(refund.txn_type, DepositTransaction.TxnType.CREDIT)
+        self.assertEqual(self.profile.deposit_balance, Decimal("1000.00"))
+
+    def test_blank_reference_ids_allowed_multiple_times(self):
+        credit_deposit(
+            student_profile=self.profile,
+            amount=Decimal("100.00"),
+            category=DepositTransaction.Category.TOPUP,
+            description="Cash top-up 1",
+            reference_id="",
+        )
+        credit_deposit(
+            student_profile=self.profile,
+            amount=Decimal("150.00"),
+            category=DepositTransaction.Category.TOPUP,
+            description="Cash top-up 2",
+            reference_id="   ",
+        )
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.deposit_balance, Decimal("1250.00"))
+        self.assertEqual(
+            DepositTransaction.objects.filter(reference_id__isnull=True).count(), 2
+        )
 
 
 class FinanceOverviewViewTests(FinanceTestMixin, TestCase):

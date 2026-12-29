@@ -30,7 +30,11 @@ class DepositTransactionAdminForm(forms.ModelForm):
     class Meta:
         model = DepositTransaction
         fields = "__all__"
-
+    def clean_reference_id(self):
+        value = self.cleaned_data.get("reference_id")
+        if value is None:
+            return None
+        return value.strip() or None
     def clean(self):
         cleaned = super().clean()
         student = cleaned.get("student")
