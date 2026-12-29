@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h2 class="mb-0">Transport &amp; Travel Pass</h2>
+      <p class="text-muted mb-0">Vote on hostel bus routes and manage your travel pass.</p>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <!-- Left Column: Active Transport Polls -->
+    <div class="col-lg-6">
+      <div class="card shadow-sm border-0 h-100">
+        <div class="card-header bg-white fw-semibold py-3">
+          Active Transport Polls
+        </div>
+        <div class="card-body">
+          {% if polls %}
+            {% for poll in polls %}
+              <div class="border rounded p-3 mb-3">
+                <div class="d-flex justify-content-between align-items-start">
+                  <h5 class="mb-1">{{ poll.title }}</h5>
+                  {% if poll.is_open %}
+                    <span class="badge bg-success">Open</span>
+                  {% else %}
+                    <span class="badge bg-secondary">Closed</span>
+                  {% endif %}
+                </div>
+                {% if poll.description %}
+                  <p class="small text-muted mb-2">{{ poll.description }}</p>
+                {% endif %}
+
+                {% if poll.id in voted_poll_ids %}
+                  <div class="alert alert-success py-2 px-3 small mb-0">
+                    You have already voted in this poll.
+                  </div>
+                {% elif poll.is_open %}
+                  <form method="post" action="{% url 'transport_vote' poll.id %}" class="mt-2">
+                    {% csrf_token %}
+                    {% for option in poll.options.all %}
+                      <div class="form-check mb-1">
+                        <input
+                          class="form-check-input"
+                          type="radio"
+                          name="option"
+                          id="option-{{ option.id }}"
+                          value="{{ option.id }}"
+                          required
+                        >
+                        <label class="form-check-label" for="option-{{ option.id }}">
+                          {{ option.label }}
+                        </label>
+                      </div>
+                    {% endfor %}
+                    <button type="submit" class="btn btn-primary btn-sm mt-2">Submit Vote</button>
+                  </form>
+                {% else %}
+                  <p class="small text-muted mb-0">Voting is closed.</p>
+                {% endif %}
+                <div class="small text-muted mt-2">Total votes: {{ poll.total_votes }}</div>
+              </div>
+            {% endfor %}
+          {% else %}
+            <p class="text-muted mb-0">No active transport polls right now.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Request a Travel Pass -->
+    <div class="col-lg-6">
+      <div class="card shadow-sm border-0 h-100">
+        <div class="card-header bg-white fw-semibold py-3">
+          Request Travel Pass
+        </div>
+        <div class="card-body">
+          <form method="post" action="{% url 'transport_pass_request' %}">
+            {% csrf_token %}
+            <div class="mb-3">
+              <label for="route_name" class="form-label">Route Name</label>
+              <input type="text" class="form-control" id="route_name" name="route_name" placeholder="e.g. Hostel - Campus Main Gate" required>
+            </div>
+            <div class="mb-3">
+              <label for="pickup_point" class="form-label">Pickup Point (optional)</label>
+              <input type="text" class="form-control" id="pickup_point" name="pickup_point" placeholder="e.g. Gate 2">
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-md-6">
+                <label for="start_date" class="form-label">Start Date</label>
+                <input type="date" class="form-control" id="start_date" name="start_date" required>
+              </div>
+              <div class="col-md-6">
+                <label for="end_date" class="form-label">End Date</label>
+                <input type="date" class="form-control" id="end_date" name="end_date" required>
+              </div>
+            </div>
+            <div class="mb-3">
+              <label for="notes" class="form-label">Notes (optional)</label>
+              <textarea class="form-control" id="notes" name="notes" rows="2"></textarea>
+            </div>
+            <button type="submit" class="btn btn-dark w-100">Submit Pass Request</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Section: My Travel Passes -->
+  <div class="card shadow-sm border-0 mt-4">
+    <div class="card-header bg-white fw-semibold py-3">
+      My Travel Passes
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>#</th>
+              <th>Route</th>
+              <th>Dates</th>
+              <th>Amount</th>
+              <th>Status</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for reg in my_passes %}
+              <tr>
+                <td>{{ reg.id }}</td>
+                <td>
+                  <div class="fw-semibold">{{ reg.route_name }}</div>
+                  {% if reg.pickup_point %}
+                    <small class="text-muted">{{ reg.pickup_point }}</small>
+                  {% endif %}
+                </td>
+                <td>{{ reg.start_date }} to {{ reg.end_date }}</td>
+                <td>₹{{ reg.pass_amount }}</td>
+                <td>
+                  {% if reg.status == "APPROVED" %}
+                    <span class="badge bg-success">Approved</span>
+                  {% elif reg.status == "PENDING" %}
+                    <span class="badge bg-warning text-dark">Pending</span>
+                  {% elif reg.status == "CANCELLED" %}
+                    <span class="badge bg-secondary">Cancelled</span>
+                  {% else %}
+                    <span class="badge bg-danger">{{ reg.get_status_display }}</span>
+                  {% endif %}
+                </td>
+                <td class="text-end">
+                  {% if reg.status == "PENDING" or reg.status == "APPROVED" %}
+                    <form method="post" action="{% url 'transport_pass_cancel' reg.id %}" class="d-inline">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-outline-danger btn-sm">Cancel</button>
+                    </form>
+                  {% else %}
+                    <span class="text-muted small">—</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="6" class="text-center text-muted py-4">
+                  You haven't requested any travel passes yet.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
