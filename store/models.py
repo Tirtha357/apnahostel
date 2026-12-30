@@ -5,7 +5,6 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator, MinValueValidator
 from django.db import models, transaction
-from django.utils import timezone
 
 from finance.models import DepositTransaction
 from finance.services import credit_deposit, deduct_deposit
@@ -105,18 +104,20 @@ class StoreOrder(models.Model):
                 raise ValidationError("Delivered orders cannot be cancelled.")
 
             # Restock products safely inside the transaction
-            for item in locked.items.select_related("product"):
+            items = locked.items.select_related("product").order_by("product_id")
+            for item in items:
                 product = StoreProduct.objects.select_for_update().get(pk=item.product_id)
                 product.stock += item.quantity
                 product.save(update_fields=["stock", "updated_at"])
 
             ref_id = locked._get_reference_id()
             credit_deposit(
-                locked.student,
-                locked.total_amount,
-                category=DepositTransaction.Category.REFUND,
-                reference_id=ref_id,
-            )
+    locked.student,
+    locked.total_amount,
+    category=DepositTransaction.Category.REFUND,
+    reference_id=ref_id,
+    description=f"Refund for cancelled order #{locked.pk}",
+)
 
             locked.status = self.Status.CANCELLED
             locked.save(update_fields=["status", "updated_at"])
@@ -167,10 +168,12 @@ def place_store_order(student, cart_items: dict[int, int]) -> StoreOrder:
         if not setting.is_open:
             raise ValidationError(setting.closed_message or "Store is currently closed.")
 
-        product_ids = [int(pid) for pid in cart_items.keys()]
+        product_ids = sorted({int(pid) for pid in cart_items.keys()})
         products = {
             p.pk: p
-            for p in StoreProduct.objects.select_for_update().filter(pk__in=product_ids)
+            for p in StoreProduct.objects.select_for_update()
+            .filter(pk__in=product_ids)
+            .order_by("pk")
         }
 
         total = Decimal("0.00")
@@ -201,11 +204,12 @@ def place_store_order(student, cart_items: dict[int, int]) -> StoreOrder:
         ref_id = f"ORDER-{order.pk}"
 
         deduct_deposit(
-            student,
-            total,
-            category=DepositTransaction.Category.STORE,
-            reference_id=ref_id,
-        )
+    student,
+    total,
+    category=DepositTransaction.Category.STORE,
+    reference_id=ref_id,
+    description=f"Store order #{order.pk}",
+)
 
         order.reference_id = ref_id
         order.save(update_fields=["reference_id", "updated_at"])
