@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h5 class="mb-0 fw-bold">Find Colleagues</h5>
+        <small class="text-muted">
+            {{ total_count }} active student{{ total_count|pluralize }} found
+        </small>
+    </div>
+    <a href="{% url 'dashboard' %}" class="btn btn-sm btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i>Back
+    </a>
+</div>
+
+<form method="get" class="card border-0 shadow-sm mb-3">
+    <div class="card-body p-3">
+        <div class="row g-2">
+            <div class="col-12">
+                <input
+                    type="search"
+                    name="q"
+                    value="{{ query }}"
+                    class="form-control"
+                    placeholder="Search name, hostel ID, room, branch..."
+                    aria-label="Search colleagues"
+                >
+            </div>
+            <div class="col-6">
+                <select name="college" class="form-select form-select-sm" aria-label="Filter by college">
+                    <option value="">All Colleges</option>
+                    {% for item in colleges %}
+                        <option value="{{ item }}" {% if item == selected_college %}selected{% endif %}>
+                            {{ item }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6">
+                <select name="branch" class="form-select form-select-sm" aria-label="Filter by branch">
+                    <option value="">All Branches</option>
+                    {% for item in branches %}
+                        <option value="{{ item }}" {% if item == selected_branch %}selected{% endif %}>
+                            {{ item }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
+                    <i class="bi bi-search me-1"></i>Search
+                </button>
+                {% if query or selected_college or selected_branch %}
+                    <a href="{% url 'colleagues_list' %}" class="btn btn-outline-secondary btn-sm">
+                        Reset
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</form>
+
+{% if colleagues %}
+    <div class="row g-2">
+        {% for student in colleagues %}
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-3">
+                        <div class="d-flex justify-content-between align-items-start mb-1">
+                            <div>
+                                <h6 class="mb-0 fw-semibold">{{ student.full_name }}</h6>
+                                <small class="text-muted">{{ student.hostel_id }}</small>
+                            </div>
+                            <span class="badge {% if student.academic_status == 'RUNNING' %}bg-success-subtle text-success{% else %}bg-secondary-subtle text-secondary{% endif %}">
+                                {{ student.academic_status_label }}
+                            </span>
+                        </div>
+                        <div class="small text-secondary mt-2">
+                            <div><i class="bi bi-mortarboard me-1"></i>{{ student.branch }} &middot; {{ student.college }}</div>
+                            <div class="mt-1">
+                                <i class="bi bi-door-open me-1"></i>Room {{ student.room_number }} (Bed {{ student.bed_label }})
+                                &middot; Session {{ student.academic_session }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+
+    {% if page_obj.has_other_pages %}
+        <nav aria-label="Colleagues pagination" class="mt-3">
+            <ul class="pagination pagination-sm justify-content-center mb-0">
+                {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?{% if query_string %}{{ query_string }}&{% endif %}page={{ page_obj.previous_page_number }}">
+                            Previous
+                        </a>
+                    </li>
+                {% endif %}
+                <li class="page-item disabled">
+                    <span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                </li>
+                {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?{% if query_string %}{{ query_string }}&{% endif %}page={{ page_obj.next_page_number }}">
+                            Next
+                        </a>
+                    </li>
+                {% endif %}
+            </ul>
+        </nav>
+    {% endif %}
+{% else %}
+    <div class="card border-0 shadow-sm text-center py-4">
+        <div class="card-body">
+            <i class="bi bi-people fs-2 text-muted d-block mb-2"></i>
+            <p class="mb-0 text-muted small">No active colleagues matched your search.</p>
+        </div>
+    </div>
+
+
+{% endif %}
+{% endblock %}
+
+@login_required
+def icard_detail(request):
+    student = (
+        StudentProfile.objects.select_related("user")
+        .filter(user=request.user)
+        .first()
+    )
+    if student is None:
+        return render(
+            request,
+            "accounts/icard.html",
+            {"student": None, "form": None, "can_upload": False},
+        )
+
+    can_upload = student.is_active and student.icard_status != "APPROVED"
+    form = None
+
+    if request.method == "POST":
+        if not student.is_active:
+            messages.error(request, "Inactive profiles cannot upload an I-Card photo.")
+            return redirect("icard_detail")
+
+        with transaction.atomic():
+            locked = StudentProfile.objects.select_for_update().get(pk=student.pk)
+            if locked.icard_status == "APPROVED":
+                messages.error(
+                    request,
+                    "Your I-Card is already approved. Contact the hostel office to change your photo.",
+                )
+                return redirect("icard_detail")
+
+            form = ICardPhotoUploadForm(request.POST, request.FILES, instance=locked)
+            if form.is_valid():
+                updated = form.save(commit=False)
+                updated.icard_status = "PENDING"
+                updated.icard_rejection_reason = ""
+                updated.save(
+                    update_fields=[
+                        "icard_photo",
+                        "icard_status",
+                        "icard_rejection_reason",
+                    ]
+                )
+                messages.success(
+                    request,
+                    "I-Card photo uploaded and submitted for warden review.",
+                )
+                return redirect("icard_detail")
+
+        # Reload persisted DB state so a rejected upload never alters the preview image
+        student = StudentProfile.objects.select_related("user").get(pk=student.pk)
+        can_upload = student.is_active and student.icard_status != "APPROVED"
+    elif can_upload:
+        form = ICardPhotoUploadForm(instance=student)
+
+    return render(
+        request,
+        "accounts/icard.html",
+        {"student": student, "form": form, "can_upload": can_upload},
+    )
+
+
+@login_required
+def icard_print(request):
+    student = (
+        StudentProfile.objects.select_related("user")
+        .filter(user=request.user)
+        .first()
+    )
+    if student is None:
+        messages.error(request, "No student profile is linked to this account.")
+        return redirect("icard_detail")
+    if not student.is_active:
+        messages.error(request, "Inactive profiles cannot view a printable I-Card.")
+        return redirect("icard_detail")
+    if student.icard_status != "APPROVED" or not student.icard_photo:
+        messages.error(
+            request,
+            "Your digital I-Card will be available to print once approved by the hostel office.",
+        )
+        return redirect("icard_detail")
+
+    return render(request, "accounts/icard_print.html", {"student": student})

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    @media print {
+        nav, header, footer, .d-print-none {
+            display: none !important;
+        }
+        body {
+            background: #fff !important;
+        }
+        main {
+            padding: 0 !important;
+        }
+        .icard-sheet {
+            box-shadow: none !important;
+            border: 1px solid #000 !important;
+            margin: 0 auto !important;
+        }
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-3 d-print-none">
+    <a href="{% url 'icard_detail' %}" class="btn btn-sm btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i>Back
+    </a>
+    <button type="button" onclick="window.print()" class="btn btn-sm btn-primary">
+        <i class="bi bi-printer me-1"></i>Print / Save PDF
+    </button>
+</div>
+
+<div class="card border-0 shadow icard-sheet mx-auto overflow-hidden" style="max-width: 360px;">
+    <div class="bg-primary text-white text-center py-3 px-3">
+        <h5 class="mb-0 fw-bold">ApnaHostel</h5>
+        <small class="opacity-75">Resident Student Identity Card</small>
+    </div>
+
+    <div class="card-body text-center p-4">
+        <img
+            src="{{ student.icard_photo.url }}"
+            alt="Student I-Card photo"
+            class="rounded-3 border mb-3"
+            style="width: 120px; height: 145px; object-fit: cover;"
+        >
+
+        <h5 class="fw-bold mb-0">{{ student.user.get_full_name|default:student.user.username }}</h5>
+        <div class="text-primary fw-semibold small mb-3">{{ student.hostel_id }}</div>
+
+        <table class="table table-sm table-borderless text-start small mb-3">
+            <tbody>
+                <tr>
+                    <th class="text-muted ps-0" style="width: 40%;">College</th>
+                    <td class="pe-0">{{ student.college }}</td>
+                </tr>
+                <tr>
+                    <th class="text-muted ps-0">Branch</th>
+                    <td class="pe-0">{{ student.branch }}</td>
+                </tr>
+                <tr>
+                    <th class="text-muted ps-0">Room / Bed</th>
+                    <td class="pe-0">{{ student.room_number }} ({{ student.bed_label }})</td>
+                </tr>
+                <tr>
+                    <th class="text-muted ps-0">Session</th>
+                    <td class="pe-0">{{ student.academic_session }}</td>
+                </tr>
+                <tr>
+                    <th class="text-muted ps-0">Contact</th>
+                    <td class="pe-0">{{ student.phone }}</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="border-top pt-2 d-flex justify-content-between align-items-center small">
+            <span class="badge bg-success-subtle text-success">Verified</span>
+            <span class="text-muted">Authorized by Warden</span>
+        </div>
+    </div>
+</div>
+{% endblock %}

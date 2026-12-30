@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h5 class="mb-0 fw-bold">My Hostel I-Card</h5>
+        <small class="text-muted">Upload your photo for warden verification</small>
+    </div>
+    <a href="{% url 'dashboard' %}" class="btn btn-sm btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i>Back
+    </a>
+</div>
+
+{% if not student %}
+    <div class="card border-0 shadow-sm text-center py-4">
+        <div class="card-body">
+            <i class="bi bi-person-badge fs-2 text-muted d-block mb-2"></i>
+            <p class="mb-0 text-muted small">No student profile is linked to this account. Staff members can review I-Cards in Django Admin.</p>
+        </div>
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body p-3">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <span class="small text-muted fw-semibold">Verification Status</span>
+                {% if student.icard_status == 'APPROVED' %}
+                    <span class="badge bg-success-subtle text-success">Approved</span>
+                {% elif student.icard_status == 'PENDING' %}
+                    <span class="badge bg-warning-subtle text-warning-emphasis">Pending Review</span>
+                {% elif student.icard_status == 'REJECTED' %}
+                    <span class="badge bg-danger-subtle text-danger">Rejected</span>
+                {% else %}
+                    <span class="badge bg-secondary-subtle text-secondary">Not Uploaded</span>
+                {% endif %}
+            </div>
+
+            <div class="text-center mb-3">
+                {% if student.icard_photo %}
+                    <img
+                        src="{{ student.icard_photo.url }}"
+                        alt="Uploaded I-Card photo"
+                        class="img-thumbnail rounded-3"
+                        style="width: 140px; height: 170px; object-fit: cover;"
+                    >
+                {% else %}
+                    <div
+                        class="bg-light border rounded-3 d-inline-flex flex-column justify-content-center align-items-center text-muted"
+                        style="width: 140px; height: 170px;"
+                    >
+                        <i class="bi bi-person-bounding-box fs-1 mb-1"></i>
+                        <small>No Photo</small>
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="small text-secondary text-center">
+                <div class="fw-semibold text-dark">{{ student.user.get_full_name|default:student.user.username }}</div>
+                <div>{{ student.hostel_id }} &middot; Room {{ student.room_number }} (Bed {{ student.bed_label }})</div>
+                <div>{{ student.branch }} &middot; {{ student.college }}</div>
+            </div>
+
+            {% if student.icard_status == 'REJECTED' and student.icard_rejection_reason %}
+                <div class="alert alert-danger small mt-3 mb-0 py-2">
+                    <strong>Reason:</strong> {{ student.icard_rejection_reason }}
+                </div>
+            {% endif %}
+
+            {% if student.icard_status == 'APPROVED' and student.icard_photo %}
+                <a href="{% url 'icard_print' %}" class="btn btn-success btn-sm w-100 mt-3">
+                    <i class="bi bi-printer me-1"></i>View / Print Digital I-Card
+                </a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if can_upload %}
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-3">
+                <h6 class="fw-semibold mb-2">
+                    {% if student.icard_photo %}Replace Photo{% else %}Upload Photo{% endif %}
+                </h6>
+                <p class="small text-muted mb-3">
+                    Accepted formats: JPG, JPEG, PNG, or WEBP (max 2 MB). Submitting sends your card back for review.
+                </p>
+                <form method="post" enctype="multipart/form-data" novalidate>
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        {{ form.icard_photo }}
+                        {% if form.icard_photo.errors %}
+                            <div class="text-danger small mt-1">
+                                {{ form.icard_photo.errors|striptags }}
+                            </div>
+                        {% endif %}
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm w-100">
+                        <i class="bi bi-upload me-1"></i>Submit for Approval
+                    </button>
+                </form>
+            </div>
+        </div>
+    {% elif student.icard_status == 'APPROVED' %}
+        <div class="alert alert-light border small text-muted mb-0">
+            <i class="bi bi-lock me-1"></i>Approved I-Cards are locked. Contact the hostel office if you need to replace your photo.
+        </div>
+    {% endif %}
+{% endif %}
+{% endblock %}
