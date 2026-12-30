@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    @media print {
+        nav, header, footer, .d-print-none {
+            display: none !important;
+        }
+        body {
+            background: #fff !important;
+        }
+        main {
+            padding: 0 !important;
+        }
+        .certificate-sheet {
+            box-shadow: none !important;
+            border: 2px solid #212529 !important;
+            margin: 0 auto !important;
+        }
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-3 d-print-none">
+    <a href="{% url 'certificates_list' %}" class="btn btn-sm btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i>Back
+    </a>
+    <button type="button" onclick="window.print()" class="btn btn-sm btn-primary">
+        <i class="bi bi-printer me-1"></i>Print / Save PDF
+    </button>
+</div>
+
+<div class="card border shadow certificate-sheet mx-auto" style="max-width: 720px;">
+    <div class="card-body p-4 p-md-5">
+        <div class="text-center border-bottom pb-3 mb-4">
+            <h3 class="fw-bold text-primary mb-0">ApnaHostel</h3>
+            <small class="text-muted text-uppercase tracking-wide">Official Hostel Office Certificate</small>
+        </div>
+
+        <div class="d-flex justify-content-between small text-muted mb-4">
+            <span><strong>Certificate No.:</strong> {{ cert.certificate_number }}</span>
+            <span><strong>Issued Date:</strong> {{ cert.issued_at|date:"d M Y" }}</span>
+        </div>
+
+        <h5 class="text-center fw-bold text-decoration-underline mb-4">
+            {{ cert.get_certificate_type_display }}
+        </h5>
+
+        <p class="lh-lg mb-3">
+            This is to certify that <strong>{{ student.user.get_full_name|default:student.user.username }}</strong>
+            (Hostel ID: <strong>{{ student.hostel_id }}</strong>) is a bona fide resident of
+            <strong>ApnaHostel</strong>, residing in Room <strong>{{ student.room_number }}</strong>
+            (Bed <strong>{{ student.bed_label }}</strong>), enrolled in
+            <strong>{{ student.branch }}</strong> at <strong>{{ student.college }}</strong>
+            for academic session <strong>{{ student.academic_session }}</strong>.
+        </p>
+
+        <p class="lh-lg mb-4">
+            As of the date of issue, all billed hostel fee records are verified as
+            <strong>PAID</strong> with zero pending dues. This certificate is issued at the
+            student's request for <strong>{{ cert.purpose }}</strong>.
+        </p>
+
+        {% if cert.certificate_type == 'FEE_PAID' or cert.certificate_type == 'NO_DUES' %}
+            <div class="table-responsive mb-4">
+                <table class="table table-bordered table-sm small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Fee Type</th>
+                            <th>Term</th>
+                            <th>Paid Date</th>
+                            <th>Receipt No.</th>
+                            <th class="text-end">Amount Paid</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fee in clearance.paid_records %}
+                            <tr>
+                                <td>{{ fee.get_fee_type_display }}</td>
+                                <td>{{ fee.term }}</td>
+                                <td>{{ fee.paid_date|date:"d M Y"|default:"-" }}</td>
+                                <td>{{ fee.receipt_number|default:"-" }}</td>
+                                <td class="text-end">₹{{ fee.amount_paid|floatformat:2 }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr class="table-light fw-bold">
+                            <td colspan="4" class="text-end">Total Paid</td>
+                            <td class="text-end">₹{{ clearance.total_paid|floatformat:2 }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        {% endif %}
+
+        <div class="d-flex justify-content-between align-items-end pt-4 mt-4 border-top small">
+            <div>
+                <span class="badge bg-success-subtle text-success">Fee Verified &amp; Approved</span>
+            </div>
+            <div class="text-end">
+                <div class="fw-semibold">Warden / Hostel Office</div>
+                <div class="text-muted">ApnaHostel Administration</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

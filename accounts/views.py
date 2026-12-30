@@ -1,12 +1,12 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import ICardPhotoUploadForm
-from .models import StudentProfile
+from .forms import CertificateRequestForm, ICardPhotoUploadForm
+from .models import CertificateRequest, StudentProfile, get_fee_clearance
 
 
 @login_required
@@ -197,3 +197,143 @@ def icard_print(request):
         return redirect("icard_detail")
 
     return render(request, "accounts/icard_print.html", {"student": student})
+
+
+@login_required
+def certificates_list(request):
+    student = (
+        StudentProfile.objects.select_related("user")
+        .filter(user=request.user)
+        .first()
+    )
+    if student is None:
+        return render(
+            request,
+            "accounts/certificates.html",
+            {
+                "student": None,
+                "clearance": None,
+                "can_request": False,
+                "form": None,
+                "cert_requests": [],
+            },
+        )
+
+    clearance = get_fee_clearance(student)
+    can_request = student.is_active and clearance["is_cleared"]
+    form = CertificateRequestForm() if can_request else None
+
+    if request.method == "POST":
+        if not student.is_active:
+            messages.error(request, "Inactive profiles cannot request certificates.")
+            return redirect("certificates_list")
+
+        with transaction.atomic():
+            locked = StudentProfile.objects.select_for_update().get(pk=student.pk)
+            if not locked.is_active:
+                messages.error(request, "Inactive profiles cannot request certificates.")
+                return redirect("certificates_list")
+
+            locked_clearance = get_fee_clearance(locked)
+            if not locked_clearance["is_cleared"]:
+                if not locked_clearance["has_records"]:
+                    messages.error(
+                        request,
+                        "No fee records found for your profile. Contact the hostel office.",
+                    )
+                else:
+                    messages.error(
+                        request,
+                        f"Clear pending dues of ₹{locked_clearance['total_pending']:.2f} before requesting a certificate.",
+                    )
+                return redirect("certificates_list")
+
+            form = CertificateRequestForm(request.POST)
+            if form.is_valid():
+                cert_type = form.cleaned_data["certificate_type"]
+                if CertificateRequest.objects.filter(
+                    student=locked,
+                    certificate_type=cert_type,
+                    status=CertificateRequest.Status.PENDING,
+                ).exists():
+                    messages.error(
+                        request,
+                        "You already have a pending request for this certificate type.",
+                    )
+                    return redirect("certificates_list")
+
+                try:
+                    with transaction.atomic():
+                        cert = form.save(commit=False)
+                        cert.student = locked
+                        cert.status = CertificateRequest.Status.PENDING
+                        cert.save()
+                except IntegrityError:
+                    messages.error(
+                        request,
+                        "You already have a pending request for this certificate type.",
+                    )
+                    return redirect("certificates_list")
+
+                messages.success(
+                    request,
+                    f"{cert.get_certificate_type_display()} request submitted for warden review.",
+                )
+                return redirect("certificates_list")
+
+        clearance = get_fee_clearance(student)
+        can_request = student.is_active and clearance["is_cleared"]
+
+    cert_requests = list(student.certificate_requests.all())
+    return render(
+        request,
+        "accounts/certificates.html",
+        {
+            "student": student,
+            "clearance": clearance,
+            "can_request": can_request,
+            "form": form,
+            "cert_requests": cert_requests,
+        },
+    )
+
+
+@login_required
+def certificate_print(request, pk):
+    student = (
+        StudentProfile.objects.select_related("user")
+        .filter(user=request.user)
+        .first()
+    )
+    if student is None:
+        messages.error(request, "No student profile is linked to this account.")
+        return redirect("certificates_list")
+    if not student.is_active:
+        messages.error(request, "Inactive profiles cannot print certificates.")
+        return redirect("certificates_list")
+
+    cert = get_object_or_404(
+        CertificateRequest.objects.select_related("student", "student__user"),
+        pk=pk,
+        student=student,
+    )
+    if cert.status != CertificateRequest.Status.APPROVED or not cert.certificate_number:
+        messages.error(
+            request,
+            "This certificate is available to print only after warden approval.",
+        )
+        return redirect("certificates_list")
+
+    clearance = get_fee_clearance(student)
+    if not clearance["is_cleared"]:
+        messages.error(
+            request,
+            f"Printing is blocked until pending dues of ₹{clearance['total_pending']:.2f} are cleared.",
+        )
+        return redirect("certificates_list")
+
+    return render(
+        request,
+        "accounts/certificate_print.html",
+        {"cert": cert, "student": student, "clearance": clearance},
+    )

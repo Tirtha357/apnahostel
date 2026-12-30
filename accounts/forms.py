@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import StudentProfile
+from .models import CertificateRequest, StudentProfile
 
 
 class ICardPhotoUploadForm(forms.ModelForm):
@@ -25,3 +25,26 @@ class ICardPhotoUploadForm(forms.ModelForm):
         if not self.files.get("icard_photo"):
             raise forms.ValidationError("Please choose a photo file to upload.")
         return self.cleaned_data.get("icard_photo")
+
+
+class CertificateRequestForm(forms.ModelForm):
+    class Meta:
+        model = CertificateRequest
+        fields = ["certificate_type", "purpose"]
+        widgets = {
+            "certificate_type": forms.Select(attrs={"class": "form-select"}),
+            "purpose": forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "placeholder": "e.g., Bank account opening, scholarship, college office",
+                }
+            ),
+        }
+
+    def clean_purpose(self):
+        purpose = self.cleaned_data.get("purpose", "").strip()
+        if len(purpose) < 3:
+            raise forms.ValidationError(
+                "Please enter a brief purpose (at least 3 characters)."
+            )
+        return purpose

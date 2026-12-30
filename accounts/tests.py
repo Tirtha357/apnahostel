@@ -11,7 +11,8 @@ from decimal import Decimal
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
-
+from finance.models import FeeRecord
+from .models import CertificateRequest, StudentProfile
 from .models import StudentProfile
 
 
@@ -281,5 +282,204 @@ class ICardWorkflowTests(TestCase):
     def test_staff_without_studentprofile_can_open_icard_page(self):
         self.client.force_login(self.admin)
         response = self.client.get(self.detail_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "No student profile is linked")
+class CertificateWorkflowTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="cert_student",
+            password="pass-1234",
+            first_name="Kiran",
+            last_name="Mehta",
+        )
+        self.student = StudentProfile.objects.create(
+            user=self.user,
+            hostel_id="AH-501",
+            phone="9900112233",
+            parent_phone="9800112244",
+            gov_id_number="GOV-SECRET-501",
+            college="LJIET",
+            branch="CSE",
+            room_number="501",
+            bed_label="A",
+            deposit_balance=Decimal("7500.00"),
+        )
+        self.other_user = User.objects.create_user(
+            username="other_cert_student",
+            password="pass-1234",
+            first_name="Dev",
+            last_name="Joshi",
+        )
+        self.other_student = StudentProfile.objects.create(
+            user=self.other_user,
+            hostel_id="AH-502",
+            phone="9700112233",
+            parent_phone="9600112244",
+            college="LJIET",
+            branch="IT",
+            room_number="502",
+            bed_label="B",
+        )
+        self.admin = User.objects.create_superuser(
+            username="cert_admin",
+            email="certadmin@example.com",
+            password="pass-1234",
+        )
+        self.list_url = reverse("certificates_list")
+
+    def _add_paid_fee(self, student, term="Sem 3 2026-27", amount="12000.00"):
+        return FeeRecord.objects.create(
+            student=student,
+            fee_type=FeeRecord.FeeType.HOSTEL,
+            term=term,
+            amount_due=Decimal(amount),
+            amount_paid=Decimal(amount),
+            due_date=date(2026, 7, 15),
+            paid_date=date(2026, 7, 10),
+            receipt_number="RCPT-001",
+        )
+
+    def test_requires_login(self):
+        response = self.client.get(self.list_url)
+        self.assertRedirects(response, f"{reverse('login')}?next={self.list_url}")
+
+    def test_blocked_when_no_fee_records_exist(self):
+        self.client.force_login(self.user)
+        response = self.client.post(
+            self.list_url,
+            {"certificate_type": "BONAFIDE", "purpose": "Bank account"},
+            follow=True,
+        )
+        self.assertContains(response, "No fee records found")
+        self.assertEqual(CertificateRequest.objects.count(), 0)
+
+    def test_blocked_when_partial_or_overdue_dues_exist(self):
+        FeeRecord.objects.create(
+            student=self.student,
+            fee_type=FeeRecord.FeeType.HOSTEL,
+            term="Sem 3 2026-27",
+            amount_due=Decimal("10000.00"),
+            amount_paid=Decimal("4000.00"),
+            due_date=date(2026, 7, 15),
+        )
+        self.client.force_login(self.user)
+        response = self.client.post(
+            self.list_url,
+            {"certificate_type": "NO_DUES", "purpose": "College clearance"},
+            follow=True,
+        )
+        self.assertContains(response, "6000.00")
+        self.assertEqual(CertificateRequest.objects.count(), 0)
+
+    def test_cleared_student_can_request_and_duplicate_pending_blocked(self):
+        self._add_paid_fee(self.student)
+        self.client.force_login(self.user)
+
+        first = self.client.post(
+            self.list_url,
+            {"certificate_type": "BONAFIDE", "purpose": "Scholarship"},
+        )
+        self.assertRedirects(first, self.list_url)
+        self.assertEqual(CertificateRequest.objects.count(), 1)
+
+        dup = self.client.post(
+            self.list_url,
+            {"certificate_type": "BONAFIDE", "purpose": "Duplicate try"},
+            follow=True,
+        )
+        self.assertContains(dup, "already have a pending request")
+        self.assertEqual(CertificateRequest.objects.count(), 1)
+
+    def test_admin_action_enforces_fee_gating_and_assigns_number(self):
+        self._add_paid_fee(self.student)
+        cert = CertificateRequest.objects.create(
+            student=self.student,
+            certificate_type="FEE_PAID",
+            purpose="Tax proof",
+        )
+        # Add an unpaid fee AFTER request creation to test approval-time re-check
+        unpaid = FeeRecord.objects.create(
+            student=self.student,
+            fee_type=FeeRecord.FeeType.MESS,
+            term="Sem 3 Mess",
+            amount_due=Decimal("3000.00"),
+            amount_paid=Decimal("0.00"),
+            due_date=date(2026, 8, 1),
+            status=FeeRecord.Status.OVERDUE,
+        )
+
+        changelist = reverse("admin:accounts_certificaterequest_changelist")
+        self.client.force_login(self.admin)
+        self.client.post(
+            changelist,
+            {"action": "approve_certificates", "_selected_action": [str(cert.pk)]},
+        )
+        cert.refresh_from_db()
+        self.assertEqual(cert.status, "PENDING")
+        self.assertIsNone(cert.certificate_number)
+
+        # Clear dues and approve again
+        unpaid.amount_paid = Decimal("3000.00")
+        unpaid.paid_date = date(2026, 8, 2)
+        unpaid.save()
+
+        self.client.post(
+            changelist,
+            {"action": "approve_certificates", "_selected_action": [str(cert.pk)]},
+        )
+        cert.refresh_from_db()
+        self.assertEqual(cert.status, "APPROVED")
+        self.assertTrue(cert.certificate_number.startswith("AH-CERT-"))
+        self.assertIsNotNone(cert.issued_at)
+
+    def test_print_checks_ownership_approval_live_dues_and_hides_secrets(self):
+        self._add_paid_fee(self.student)
+        cert = CertificateRequest.objects.create(
+            student=self.student,
+            certificate_type="NO_DUES",
+            purpose="Exit clearance",
+        )
+        print_url = reverse("certificate_print", args=[cert.pk])
+
+        # Blocked while pending
+        self.client.force_login(self.user)
+        self.assertRedirects(self.client.get(print_url), self.list_url)
+
+        # Approve via admin action
+        self.client.force_login(self.admin)
+        changelist = reverse("admin:accounts_certificaterequest_changelist")
+        self.client.post(
+            changelist,
+            {"action": "approve_certificates", "_selected_action": [str(cert.pk)]},
+        )
+
+        # Another student cannot print it (404)
+        self.client.force_login(self.other_user)
+        self.assertEqual(self.client.get(print_url).status_code, 404)
+
+        # Owner can print cleanly without private fields
+        self.client.force_login(self.user)
+        ok_resp = self.client.get(print_url)
+        self.assertEqual(ok_resp.status_code, 200)
+        self.assertContains(ok_resp, "Kiran Mehta")
+        self.assertContains(ok_resp, "RCPT-001")
+        self.assertNotContains(ok_resp, "GOV-SECRET-501")
+        self.assertNotContains(ok_resp, "9800112244")
+        self.assertNotContains(ok_resp, "7500.00")
+
+        # New unpaid fee re-blocks printing
+        FeeRecord.objects.create(
+            student=self.student,
+            fee_type=FeeRecord.FeeType.EXAM,
+            term="Sem 3 Exam",
+            amount_due=Decimal("1500.00"),
+            amount_paid=Decimal("0.00"),
+            due_date=date(2026, 9, 1),
+        )
+        self.assertRedirects(self.client.get(print_url), self.list_url)
+
+    def test_staff_without_studentprofile_can_open_certificates_page(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(self.list_url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "No student profile is linked")
