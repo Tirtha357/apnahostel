@@ -7,6 +7,7 @@ from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from accounts.models import StudentProfile
 from finance.models import DepositTransaction
 from finance.services import credit_deposit, deduct_deposit
 
@@ -177,12 +178,15 @@ class TravelRegistration(models.Model):
             # Re-check overlap inside transaction lock
             locked.clean()
 
+            profile = StudentProfile.objects.get(user=locked.student)
             ref_id = locked._get_reference_id()
             deduct_deposit(
-                locked.student,
+                profile,
                 locked.pass_amount,
                 category=DepositTransaction.Category.TRAVEL_PASS,
                 reference_id=ref_id,
+                description=f"Travel pass #{locked.pk} ({locked.route_name})",
+                created_by=locked.student,
             )
 
             locked.status = self.Status.APPROVED
@@ -200,12 +204,15 @@ class TravelRegistration(models.Model):
                 raise ValidationError(f"Pass is already '{locked.status}'.")
 
             if locked.status == self.Status.APPROVED:
+                profile = StudentProfile.objects.get(user=locked.student)
                 ref_id = locked._get_reference_id()
                 credit_deposit(
-                    locked.student,
+                    profile,
                     locked.pass_amount,
                     category=DepositTransaction.Category.REFUND,
                     reference_id=ref_id,
+                    description=f"Refund for travel pass #{locked.pk} ({locked.route_name})",
+                    created_by=locked.student,
                 )
 
             locked.status = target_status
