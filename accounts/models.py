@@ -1,6 +1,7 @@
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
 from django.db import models
-
 
 class StudentProfile(models.Model):
     ICARD_STATUS_CHOICES = [
@@ -40,8 +41,30 @@ class StudentProfile(models.Model):
 
     def __str__(self):
         return f"{self.hostel_id} - {self.user.get_full_name() or self.user.username}"
+    def validate_icard_image_size(file):
+        max_bytes = 2 * 1024 * 1024  # 2 MB
+        if file and file.size > max_bytes:
+            raise ValidationError("I-Card photo must be 2 MB or smaller.")
 
-
+    # Wallet & ICard
+    deposit_balance = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    icard_photo = models.ImageField(
+        upload_to='icards/',
+        null=True,
+        blank=True,
+        validators=[
+            FileExtensionValidator(allowed_extensions=['jpg', 'jpeg', 'png', 'webp']),
+            validate_icard_image_size,
+        ],
+    )
+    icard_status = models.CharField(
+        max_length=15,
+        choices=ICARD_STATUS_CHOICES,
+        default='NOT_UPLOADED',
+    )
+    icard_rejection_reason = models.CharField(max_length=255, blank=True)
+    is_active = models.BooleanField(default=True)
+    
 class StudentVehicle(models.Model):
     student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE, related_name='vehicles')
     vehicle_name = models.CharField(max_length=80)

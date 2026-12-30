@@ -118,5 +118,91 @@
             <p class="mb-0 text-muted small">No active colleagues matched your search.</p>
         </div>
     </div>
+
+
 {% endif %}
 {% endblock %}
+
+@login_required
+def icard_detail(request):
+    student = (
+        StudentProfile.objects.select_related("user")
+        .filter(user=request.user)
+        .first()
+    )
+    if student is None:
+        return render(
+            request,
+            "accounts/icard.html",
+            {"student": None, "form": None, "can_upload": False},
+        )
+
+    can_upload = student.is_active and student.icard_status != "APPROVED"
+    form = None
+
+    if request.method == "POST":
+        if not student.is_active:
+            messages.error(request, "Inactive profiles cannot upload an I-Card photo.")
+            return redirect("icard_detail")
+
+        with transaction.atomic():
+            locked = StudentProfile.objects.select_for_update().get(pk=student.pk)
+            if locked.icard_status == "APPROVED":
+                messages.error(
+                    request,
+                    "Your I-Card is already approved. Contact the hostel office to change your photo.",
+                )
+                return redirect("icard_detail")
+
+            form = ICardPhotoUploadForm(request.POST, request.FILES, instance=locked)
+            if form.is_valid():
+                updated = form.save(commit=False)
+                updated.icard_status = "PENDING"
+                updated.icard_rejection_reason = ""
+                updated.save(
+                    update_fields=[
+                        "icard_photo",
+                        "icard_status",
+                        "icard_rejection_reason",
+                    ]
+                )
+                messages.success(
+                    request,
+                    "I-Card photo uploaded and submitted for warden review.",
+                )
+                return redirect("icard_detail")
+
+        # Reload persisted DB state so a rejected upload never alters the preview image
+        student = StudentProfile.objects.select_related("user").get(pk=student.pk)
+        can_upload = student.is_active and student.icard_status != "APPROVED"
+    elif can_upload:
+        form = ICardPhotoUploadForm(instance=student)
+
+    return render(
+        request,
+        "accounts/icard.html",
+        {"student": student, "form": form, "can_upload": can_upload},
+    )
+
+
+@login_required
+def icard_print(request):
+    student = (
+        StudentProfile.objects.select_related("user")
+        .filter(user=request.user)
+        .first()
+    )
+    if student is None:
+        messages.error(request, "No student profile is linked to this account.")
+        return redirect("icard_detail")
+    if not student.is_active:
+        messages.error(request, "Inactive profiles cannot view a printable I-Card.")
+        return redirect("icard_detail")
+    if student.icard_status != "APPROVED" or not student.icard_photo:
+        messages.error(
+            request,
+            "Your digital I-Card will be available to print once approved by the hostel office.",
+        )
+        return redirect("icard_detail")
+
+    return render(request, "accounts/icard_print.html", {"student": student})

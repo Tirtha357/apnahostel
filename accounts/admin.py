@@ -1,15 +1,69 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.utils.html import format_html
+
 from .models import StudentProfile, StudentVehicle
 
 
 @admin.register(StudentProfile)
 class StudentProfileAdmin(admin.ModelAdmin):
-    list_display = ('hostel_id', 'user', 'college', 'room_number', 'deposit_balance', 'icard_status', 'is_active')
-    list_filter = ('college', 'icard_status', 'is_active')
-    search_fields = ('hostel_id', 'user__username', 'user__first_name', 'college')
+    list_display = (
+        "hostel_id",
+        "user",
+        "college",
+        "branch",
+        "room_number",
+        "icard_status",
+        "is_active",
+    )
+    list_filter = ("icard_status", "academic_status", "is_active", "college", "branch")
+    search_fields = ("hostel_id", "user__username", "user__first_name", "user__last_name", "room_number")
+    readonly_fields = ("icard_preview",)
+    actions = ("approve_icards", "reject_icards")
+
+    @admin.display(description="I-Card Photo Preview")
+    def icard_preview(self, obj):
+        if obj.icard_photo:
+            return format_html(
+                '<img src="{}" style="max-height:160px; border-radius:8px; border:1px solid #dee2e6;" />',
+                obj.icard_photo.url,
+            )
+        return "No photo uploaded"
+
+    @admin.action(description="Approve selected I-Cards (with uploaded photo)")
+    def approve_icards(self, request, queryset):
+        eligible = queryset.exclude(icard_photo="").exclude(icard_photo__isnull=True)
+        approved_count = eligible.update(
+            icard_status="APPROVED",
+            icard_rejection_reason="",
+        )
+        skipped_count = queryset.count() - approved_count
+        if approved_count:
+            self.message_user(
+                request,
+                f"Approved {approved_count} I-Card(s).",
+                level=messages.SUCCESS,
+            )
+        if skipped_count:
+            self.message_user(
+                request,
+                f"Skipped {skipped_count} student(s) with no uploaded photo.",
+                level=messages.WARNING,
+            )
+
+    @admin.action(description="Reject selected I-Cards")
+    def reject_icards(self, request, queryset):
+        eligible = queryset.exclude(icard_status="NOT_UPLOADED")
+        default_reason = "Please re-upload a clear passport-size photo."
+        eligible.filter(icard_rejection_reason="").update(
+            icard_rejection_reason=default_reason
+        )
+        rejected_count = eligible.update(icard_status="REJECTED")
+        if rejected_count:
+            self.message_user(
+                request,
+                f"Rejected {rejected_count} I-Card(s).",
+                level=messages.WARNING,
+            )
 
 
-@admin.register(StudentVehicle)
-class StudentVehicleAdmin(admin.ModelAdmin):
-    list_display = ('student', 'vehicle_name', 'vehicle_type', 'registration_number', 'is_active')
-    list_filter = ('vehicle_type', 'is_active')
+admin.site.register(StudentVehicle)
